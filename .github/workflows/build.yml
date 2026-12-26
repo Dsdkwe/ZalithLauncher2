@@ -25,7 +25,8 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        arch: ["all", "arm", "arm64", "x86", "x86_64"]
+        # Aggregation fork: 仅 arm64-v8a（见 AGGREGATION_FORK.md）；需要其他架构时临时加回来即可。
+        arch: ["arm64"]
       fail-fast: false
 
     env:

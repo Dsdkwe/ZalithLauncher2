@@ -94,3 +94,16 @@ Bottom line in all cases: never open a PR to the official repository on your own
 **Official repository workspace:**
 
 - Pushes and PRs still require per-operation user permission; never push to main or other shared branches without approval.
+
+---
+
+## Aggregation fork 补充说明（非上游内容）
+
+本仓库是 `Dsdkwe/ZalithLauncher2`，是个人自用 fork，用作 **Aggregation**（Minecraft Java 启动器）的 UI／业务基座。
+
+- **永远不要向上游 `ZalithLauncher/ZalithLauncher2` 提 PR**（上游已在 README／本文件明确拒绝）。
+- 与原版差异见 `AGGREGATION_FORK.md`；架构与决策记录在另一个仓库 `Dsdkwe/Aggregation` 的 `AI_CONTEXT/`、`docs/` 下。
+- `applicationId` 为 `com.dsdkwe.aggregation`；`namespace` 仍为上游 `com.movtery.zalithlauncher`（只改包名不改命名空间，便于小改动面与并存安装）。
+- `gradle.properties` 里的品牌／版本字段已改为 Aggregation／0.1.0，改动代码时不要顺手改回去。
+- CI 已裁剪为**仅 `arm64-v8a`**（本项目硬策略）；需要其他 ABI 时在 `.github/workflows/build.yml` 的 matrix 里临时加回。
+- 代码许可遵循 GPL-3.0；`LEGAL_DOCS_TOKEN` 缺失时 `fetchLegalDocs` 只 warn 不失败，属预期行为。
