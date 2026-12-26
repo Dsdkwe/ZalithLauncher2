@@ -55,6 +55,10 @@ object GameSettings : SettingsRegistry() {
      * 自定义Jvm启动参数
      */
     val jvmArgs = stringSetting("jvmArgs", "")
+    /**
+     * Aggregation PoC：全局游戏参数（默认空 = 现状无该能力，不改变行为）
+     */
+    val gameArgs = stringSetting("gameArgs", "")
 
     /**
      * 已禁用的原生库插件列表

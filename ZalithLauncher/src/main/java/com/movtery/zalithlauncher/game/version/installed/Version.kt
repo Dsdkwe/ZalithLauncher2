@@ -51,6 +51,12 @@ import java.io.File
 import java.util.zip.ZipFile
 import kotlin.math.min
 
+/** Aggregation PoC：一项实例设置的来源——继承全局 / 本实例覆盖 */
+enum class SettingOrigin { INHERITED, OVERRIDDEN }
+
+/** Aggregation PoC：解析后的设置值与来源 */
+data class ResolvedSetting<T>(val value: T, val origin: SettingOrigin)
+
 private const val TAG = "Version"
 
 /**
@@ -203,10 +209,17 @@ class Version(
      */
     fun isValid() = isValid && getVersionPath().exists()
 
+    /** PoC：SettingState 三态（FOLLOW_GLOBAL / ENABLE / DISABLE）的来源解析 */
+    fun resolveIsolation(): ResolvedSetting<Boolean> = when (versionConfig.isolationType) {
+        SettingState.FOLLOW_GLOBAL -> ResolvedSetting(GameSettings.versionIsolation.getValue(), SettingOrigin.INHERITED)
+        SettingState.ENABLE -> ResolvedSetting(true, SettingOrigin.OVERRIDDEN)
+        SettingState.DISABLE -> ResolvedSetting(false, SettingOrigin.OVERRIDDEN)
+    }
+
     /**
      * @return 是否开启了版本隔离
      */
-    fun isIsolation() = versionConfig.isIsolation()
+    fun isIsolation(): Boolean = resolveIsolation().value
 
     /**
      * @return 是否跳过游戏完整性检查
@@ -225,7 +238,18 @@ class Version(
 
     private fun String.getValueOrDefault(default: String): String = this.takeIf { it.isNotEmpty() } ?: default
 
-    fun getRenderer(): String = versionConfig.renderer.getValueOrDefault(RendererSettings.renderer.getValue())
+    /**
+     * Aggregation PoC：把「本实例是否覆盖某项设置」显式解析出来（继承全局？本实例覆盖？），
+     * 供界面标注来源。解析语义与原 getter 完全一致（原 getter 现在取其 value）。
+     */
+    fun resolveRenderer(): ResolvedSetting<String> {
+        val global = RendererSettings.renderer.getValue()
+        val override = versionConfig.renderer.takeIf { it.isNotEmpty() }
+        return if (override != null) ResolvedSetting(override, SettingOrigin.OVERRIDDEN)
+        else ResolvedSetting(global, SettingOrigin.INHERITED)
+    }
+
+    fun getRenderer(): String = resolveRenderer().value
 
     fun isSfpewPluginLayerEnabled(): Boolean = versionConfig.isSfpewPluginLayerEnabled()
 
@@ -233,29 +257,67 @@ class Version(
 
     fun isZinkPreferSystemDriverEnabled(): Boolean = versionConfig.isZinkPreferSystemDriverEnabled()
 
-    fun getDriver(): String = versionConfig.driver.getValueOrDefault(RendererSettings.vulkanDriver.getValue())
+    fun resolveDriver(): ResolvedSetting<String> {
+        val global = RendererSettings.vulkanDriver.getValue()
+        val override = versionConfig.driver.takeIf { it.isNotEmpty() }
+        return if (override != null) ResolvedSetting(override, SettingOrigin.OVERRIDDEN)
+        else ResolvedSetting(global, SettingOrigin.INHERITED)
+    }
 
-    fun getGraphicsApi(): GraphicsApi = versionConfig.graphicsApi ?: RendererSettings.graphicsApi.getValue()
+    fun getDriver(): String = resolveDriver().value
+
+    fun resolveGraphicsApi(): ResolvedSetting<GraphicsApi> {
+        val global = RendererSettings.graphicsApi.getValue()
+        val override = versionConfig.graphicsApi
+        return if (override != null) ResolvedSetting(override, SettingOrigin.OVERRIDDEN)
+        else ResolvedSetting(global, SettingOrigin.INHERITED)
+    }
+
+    fun getGraphicsApi(): GraphicsApi = resolveGraphicsApi().value
 
     fun getControlPath(): File? = versionConfig.control
         .getValueOrDefault(ControlSettings.controlLayout.getValue())
         .takeIf { it.isNotEmpty() }
         ?.let { fileName -> File(PathManager.DIR_CONTROL_LAYOUTS, fileName) }
 
-    fun getJavaRuntime(): String = versionConfig.javaRuntime
+    /** Aggregation PoC：javaRuntime 单值，不存在合并冲突；空 = 继承全局 */
+    fun resolveJavaRuntime(): ResolvedSetting<String> {
+        val instance = versionConfig.javaRuntime.trim()
+        return if (instance.isEmpty()) ResolvedSetting(GameSettings.javaRuntime.getValue(), SettingOrigin.INHERITED)
+        else ResolvedSetting(instance, SettingOrigin.OVERRIDDEN)
+    }
 
-    fun getJvmArgs(): String = versionConfig.jvmArgs
+    fun getJavaRuntime(): String = resolveJavaRuntime().value
 
-    fun getGameArgs(): String = versionConfig.gameArgs
+    /**
+     * Aggregation PoC：jvmArgs 走 [InstanceArgMerger] 的合并规则。
+     * mode 暂传 null（旧配置迁移规则：空继承全局、非空覆盖且不拼接），
+     * 与上游 `takeIf { it.isNotBlank() } ?: GameSettings.jvmArgs.getValue()` 等价。
+     */
+    fun resolveJvmArgs(): ArgMergeResult =
+        InstanceArgMerger.resolve(GameSettings.jvmArgs.getValue(), versionConfig.jvmArgs, null)
+
+    fun getJvmArgs(): String = resolveJvmArgs().args
+
+    /** Aggregation PoC：gameArgs 合并规则同 jvmArgs；上游启动链尚未消费 getGameArgs()，故不改运行行为 */
+    fun resolveGameArgs(): ArgMergeResult =
+        InstanceArgMerger.resolve(GameSettings.gameArgs.getValue(), versionConfig.gameArgs, null)
+
+    fun getGameArgs(): String = resolveGameArgs().args
 
     fun getCustomInfo(): String = versionConfig.customInfo.getValueOrDefault(GameSettings.versionCustomInfo.getValue())
         .replace("[zl_version]", BuildConfig.VERSION_NAME)
 
     fun getServerIp(): String? = versionConfig.serverIp.takeIf { it.isNotEmptyOrBlank() }
 
-    fun getRamAllocation(context: Context = GlobalContext): Int = versionConfig.ramAllocation.takeIf { it >= 256 }?.let {
-        min(it, getMaxMemoryForSettings(context))
-    } ?: GameSettings.ramAllocation.getOrMin()
+    fun resolveRamAllocation(context: Context = GlobalContext): ResolvedSetting<Int> {
+        val global = GameSettings.ramAllocation.getOrMin()
+        val override = versionConfig.ramAllocation.takeIf { it >= 256 }
+        return if (override != null) ResolvedSetting(min(override, getMaxMemoryForSettings(context)), SettingOrigin.OVERRIDDEN)
+        else ResolvedSetting(global, SettingOrigin.INHERITED)
+    }
+
+    fun getRamAllocation(context: Context = GlobalContext): Int = resolveRamAllocation(context).value
 
     fun getTouchVibrateDuration(): Int? = versionConfig.touchVibrateDuration.takeIf { it >= 80 }
 
