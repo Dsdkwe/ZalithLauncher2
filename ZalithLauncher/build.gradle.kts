@@ -233,8 +233,9 @@ android {
     }
 
     defaultConfig {
-        applicationId = zalithPackageName
-        applicationIdSuffix = ".v2"
+        // [Aggregation fork] 自有 applicationId，避免与原版 ZL2 同包名冲突；
+        // namespace 仍沿用上游 com.movtery.zalithlauncher，以减少改动面。
+        applicationId = "com.dsdkwe.aggregation"
         minSdk = 26
         targetSdk = 34
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
