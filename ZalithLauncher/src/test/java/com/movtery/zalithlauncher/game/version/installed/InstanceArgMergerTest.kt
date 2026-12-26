@@ -108,7 +108,9 @@ class InstanceArgMergerTest {
         )
         assertEquals("-Dx=1 -Dmsg=hello world", r.args.replace("\"", ""))
         assertEquals(listOf("-Dx=1", "-Dmsg=hello world"), InstanceArgMerger.tokenize(r.args))
-        assertTrue(r.args.contains("\"hello world\""))
+        // join() 对整个含空白的 token 加引号，即 -Dmsg="..." 变为 "-Dmsg=hello world"
+        assertTrue(r.args.contains("\"-Dmsg=hello world\""))
+        assertEquals("-Dx=1 \"-Dmsg=hello world\"", r.args)
     }
 
     @Test
